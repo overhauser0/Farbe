@@ -36,13 +36,15 @@ body {
 }
 .panel-tab {
   flex: 1;
+  min-width: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   text-align: center;
-  padding: 12px 0;
-  font-size: 0.85rem;
+  padding: 8px 2px;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
@@ -58,13 +60,32 @@ body {
 .panel-tab:hover:not(.active) {
   background-color: var(--surface-subtle);
 }
+.tab-indicator {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  font-size: 8px;
+  line-height: 1;
+}
+.tab-indicator--note {
+  color: #10b981;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+.tab-indicator--note.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
 
 /* --- テーマ切り替え＆設定アイコン --- */
 .settings-link {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 12px;
+  padding: 0 10px;
   color: var(--text-subtle);
   cursor: pointer;
   transition: color 0.2s;
@@ -344,4 +365,171 @@ textarea.input-field {
   background: #ffffff;
   padding: 10px;
   border-radius: 6px;
+}
+
+/* --- Taxi Tabs ペイン --- */
+.taxi-current-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.taxi-current-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.taxi-current-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.taxi-current-url {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.taxi-type-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--surface-muted);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.taxi-type-option {
+  background: transparent;
+  color: var(--text-muted);
+  padding: 7px 6px;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+.taxi-type-option:hover {
+  color: var(--text);
+}
+.taxi-type-option.active {
+  background: var(--card-bg);
+  color: var(--primary);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.taxi-pattern-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.taxi-scope-chip {
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  border-radius: 20px;
+}
+.taxi-scope-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.taxi-fields-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.taxi-new-grid {
+  display: flex;
+  gap: 8px;
+}
+input.input-field.input-field--compact,
+select.input-field.input-field--compact {
+  padding: 9px 12px;
+}
+.taxi-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding-left: 2px;
+}
+.taxi-checkbox-row input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.taxi-status-msg {
+  text-align: center;
+  font-size: 0.82rem;
+  min-height: 18px;
+  color: #10b981;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.taxi-quick-card {
+  margin-top: auto;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.taxi-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.taxi-toggle-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.taxi-toggle-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.taxi-toggle-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.toggle-switch--sm {
+  width: 40px;
+  height: 22px;
+}
+.toggle-switch--sm .slider:before {
+  height: 16px;
+  width: 16px;
+  left: 3px;
+  bottom: 3px;
+}
+.toggle-switch--sm input:checked + .slider:before {
+  transform: translateX(18px);
+}
+.taxi-quick-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.taxi-action-btn {
+  flex: 1;
+  min-height: 36px;
+  font-size: 0.82rem;
+  gap: 6px;
 }

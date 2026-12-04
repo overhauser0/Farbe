@@ -24,6 +24,9 @@
           <a class="nav-link" data-app="taxitabs" data-target="auto-pin"
             >Auto Pin</a
           >
+          <a class="nav-link" data-app="taxitabs" data-target="tab-dedupe"
+            >Duplicate Guard</a
+          >
         </nav>
       </div>
 
@@ -145,6 +148,53 @@
           <button type="button" id="add-pin-rule" class="btn-add">
             ＋ Add Pin Rule
           </button>
+        </section>
+
+        <hr class="section-divider" />
+
+        <section id="tab-dedupe" class="section">
+          <h2>Duplicate Guard</h2>
+          <p class="desc">
+            すでに開いているURLと重複するタブが開かれた時、既存タブへ切り替えて重複タブを自動的に閉じます。
+          </p>
+          <div class="toggle-container">
+            <label class="toggle-switch">
+              <input type="checkbox" id="prevent-duplicate-tabs" />
+              <span class="slider"></span>
+            </label>
+            <div>
+              <div class="toggle-title">重複タブを自動統合</div>
+              <div class="toggle-description">
+                同じURLのタブが開かれた場合、既存タブにフォーカスして新しい重複タブを閉じます（トラッキングパラメータは無視）
+              </div>
+            </div>
+          </div>
+          <div class="toggle-container">
+            <label class="toggle-switch">
+              <input type="checkbox" id="dedupe-all-windows" />
+              <span class="slider"></span>
+            </label>
+            <div>
+              <div class="toggle-title">すべてのウィンドウを対象にする</div>
+              <div class="toggle-description">
+                オフの場合は同じウィンドウ内のみ重複チェックします
+              </div>
+            </div>
+          </div>
+          <div class="rule-card">
+            <label for="dedupe-exclude-urls"
+              >除外URL (改行区切り、アスタリスク * 使用可):</label
+            >
+            <textarea
+              id="dedupe-exclude-urls"
+              placeholder="例:&#10;*docs.google.com*&#10;*notion.so*"
+            ></textarea>
+            <div class="flex-end input-group-space-top">
+              <button type="button" id="btn-dedupe" class="btn-sort">
+                🧹 今すぐ重複タブを整理
+              </button>
+            </div>
+          </div>
         </section>
       </div>
 

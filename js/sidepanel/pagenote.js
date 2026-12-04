@@ -1,22 +1,8 @@
 // js/sidepanel/pagenote.js
-const TRACKING_PARAMS = new Set([
-  'fbclid',
-  'gclid',
-  'dclid',
-  'msclkid',
-  'si',
-  'mc_cid',
-  'mc_eid',
-]);
-
-const UNSUPPORTED_PROTOCOLS = new Set([
-  'chrome:',
-  'chrome-extension:',
-  'edge:',
-  'about:',
-  'devtools:',
-  'view-source:',
-]);
+import {
+  getNoteStorageKeys,
+  isSupportedNoteUrl,
+} from '../lib/pagenote-url.js';
 
 export function initPageNote(initialWindowId = null) {
   const urlDisplay = document.getElementById('current-url');
@@ -24,6 +10,7 @@ export function initPageNote(initialWindowId = null) {
   const clearBtn = document.getElementById('note-clear-btn');
   const saveStatus = document.getElementById('save-status');
   const saveStatusText = document.getElementById('save-status-text');
+  const noteIndicator = document.getElementById('indicator-pagenote');
 
   let currentWindowId = initialWindowId;
   let currentUrlKey = '';
@@ -31,6 +18,11 @@ export function initPageNote(initialWindowId = null) {
   let statusTimeout = null;
   let pendingSave = null;
   let loadSequence = 0;
+
+  function setNoteIndicator(hasNote) {
+    if (!noteIndicator) return;
+    noteIndicator.classList.toggle('is-visible', Boolean(hasNote));
+  }
 
   function showSaveStatus(label) {
     clearTimeout(statusTimeout);
@@ -45,51 +37,20 @@ export function initPageNote(initialWindowId = null) {
     }, 2000);
   }
 
-  function isSupportedUrl(url) {
-    if (!url) return false;
-    try {
-      const parsed = new URL(url);
-      return !UNSUPPORTED_PROTOCOLS.has(parsed.protocol);
-    } catch {
-      return false;
-    }
-  }
-
-  function getUrlVariants(url) {
-    try {
-      const urlObj = new URL(url);
-      const legacyUrl = urlObj.origin + urlObj.pathname;
-
-      const filteredParams = new URLSearchParams();
-      for (const [key, value] of urlObj.searchParams.entries()) {
-        const lowerKey = key.toLowerCase();
-        if (lowerKey.startsWith('utm_') || TRACKING_PARAMS.has(lowerKey)) {
-          continue;
-        }
-        filteredParams.append(key, value);
-      }
-
-      const queryString = filteredParams.toString();
-      const canonicalUrl = queryString
-        ? `${legacyUrl}?${queryString}`
-        : legacyUrl;
-
-      return { canonicalUrl, legacyUrl };
-    } catch {
-      return { canonicalUrl: url, legacyUrl: url };
-    }
-  }
-
   async function persistNote(key, value, notify = true) {
     if (!key) return;
+    const isEmpty = value.trim() === '';
     try {
-      if (value.trim() === '') {
+      if (isEmpty) {
         await chrome.storage.local.remove(key);
       } else {
         await chrome.storage.local.set({ [key]: value });
       }
-      if (notify && key === currentUrlKey) {
-        showSaveStatus('Saved');
+      if (key === currentUrlKey) {
+        setNoteIndicator(!isEmpty);
+        if (notify) {
+          showSaveStatus('Saved');
+        }
       }
     } catch (error) {
       console.error('PageNote save error:', error);
@@ -114,20 +75,18 @@ export function initPageNote(initialWindowId = null) {
 
     const requestId = ++loadSequence;
 
-    if (!tab || !isSupportedUrl(tab.url)) {
+    if (!tab || !isSupportedNoteUrl(tab.url)) {
       urlDisplay.textContent = 'メモ不可のページです';
       noteArea.value = '';
       noteArea.disabled = true;
       clearBtn.disabled = true;
       currentUrlKey = '';
+      setNoteIndicator(false);
       return;
     }
 
-    const { canonicalUrl, legacyUrl } = getUrlVariants(tab.url);
-    const canonicalKey = `note_${canonicalUrl}`;
-    const legacyKey = `note_${legacyUrl}`;
-    const keysToFetch =
-      canonicalKey === legacyKey ? [canonicalKey] : [canonicalKey, legacyKey];
+    const { canonicalUrl, legacyUrl, canonicalKey, legacyKey, keysToFetch } =
+      getNoteStorageKeys(tab.url);
 
     const result = await chrome.storage.local.get(keysToFetch);
     // 非同期取得中に別のタブへ切り替わっていたら破棄
@@ -157,6 +116,7 @@ export function initPageNote(initialWindowId = null) {
     noteArea.disabled = false;
     clearBtn.disabled = false;
     noteArea.value = resolvedValue;
+    setNoteIndicator(resolvedValue.trim() !== '');
   }
 
   // 自動保存
@@ -165,6 +125,7 @@ export function initPageNote(initialWindowId = null) {
     const keySnapshot = currentUrlKey;
     const valueSnapshot = noteArea.value;
     pendingSave = { key: keySnapshot, value: valueSnapshot };
+    setNoteIndicator(valueSnapshot.trim() !== '');
 
     clearTimeout(saveTimeout);
     saveTimeout = setTimeout(() => {
@@ -199,8 +160,24 @@ export function initPageNote(initialWindowId = null) {
 
     const keyToRemove = currentUrlKey;
     noteArea.value = '';
+    setNoteIndicator(false);
     await chrome.storage.local.remove(keyToRemove);
     showSaveStatus('Cleared');
+  });
+
+  // 設定画面等での外部削除・更新を同期
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local' || !currentUrlKey) return;
+    if (currentUrlKey in changes) {
+      const nextValue =
+        typeof changes[currentUrlKey].newValue === 'string'
+          ? changes[currentUrlKey].newValue
+          : '';
+      if (noteArea.value !== nextValue && !pendingSave) {
+        noteArea.value = nextValue;
+      }
+      setNoteIndicator(nextValue.trim() !== '');
+    }
   });
 
   // タブ遷移イベントの監視（同一ウィンドウのみ対象）

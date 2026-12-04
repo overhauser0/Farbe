@@ -2,23 +2,14 @@
 // Taxi Tabs Module
 // ==========================================
 
-function matchPattern(url, pattern) {
-  if (!url || !pattern) return false;
-  const regexString = pattern
-    .split('*')
-    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  const regex = new RegExp('^' + regexString + '$');
-  return regex.test(url);
-}
-
-// URL文字列を配列に変換する共通ヘルパー関数
-function getPatterns(urlsStr) {
-  return String(urlsStr || '')
-    .split('\n')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
+import {
+  TAB_GROUP_COLORS,
+  appendPatternToUrls,
+  getPatterns,
+  matchPattern,
+  normalizeUrlForDedupe,
+} from '../lib/taxitabs-utils.js';
+import { openSidePanelTab } from './sidepanel-bridge.js';
 
 function upsertContextMenu(id, properties) {
   chrome.contextMenus.update(id, properties, () => {
@@ -50,6 +41,7 @@ function findMatchingGroup(groups, rule, usedGroupIds = new Set()) {
 
 const sortingWindows = new Set();
 const pendingSortWindows = new Set();
+const dedupingTabIds = new Set();
 
 async function isManagedGroup(groupId, windowId, tabRules) {
   if (groupId === chrome.tabGroups.TAB_GROUP_ID_NONE || groupId == null) {
@@ -68,7 +60,267 @@ async function isManagedGroup(groupId, windowId, tabRules) {
   }
 }
 
-// タブの更新検知（ソート・ピン留め・クローズ処理）
+function isExcludedFromDedupe(url, excludePatterns) {
+  return excludePatterns.some((pattern) => matchPattern(url, pattern));
+}
+
+async function tryDeduplicateTab(tab, { dedupeAllWindows, dedupeExcludeUrls }) {
+  if (!tab || tab.id == null || !tab.url) return false;
+  if (dedupingTabIds.has(tab.id)) return true;
+
+  const normalizedTarget = normalizeUrlForDedupe(tab.url);
+  if (!normalizedTarget) return false;
+
+  const excludePatterns = getPatterns(dedupeExcludeUrls);
+  if (isExcludedFromDedupe(tab.url, excludePatterns)) return false;
+
+  const queryOptions = dedupeAllWindows ? {} : { windowId: tab.windowId };
+  const candidateTabs = await chrome.tabs.query(queryOptions);
+
+  const duplicates = candidateTabs.filter((other) => {
+    if (other.id === tab.id || other.id == null) return false;
+    if (dedupingTabIds.has(other.id)) return false;
+    // ピン留めされたタブを非ピン留めタブのために閉じない
+    if (tab.pinned && !other.pinned) return false;
+    if (!other.url || isExcludedFromDedupe(other.url, excludePatterns)) {
+      return false;
+    }
+    return normalizeUrlForDedupe(other.url) === normalizedTarget;
+  });
+
+  if (duplicates.length === 0) return false;
+
+  // ピン留め優先、次に同一ウィンドウ優先、最後に古い（IDが小さい）タブを優先
+  duplicates.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    const aSameWin = a.windowId === tab.windowId;
+    const bSameWin = b.windowId === tab.windowId;
+    if (aSameWin !== bSameWin) return aSameWin ? -1 : 1;
+    return a.id - b.id;
+  });
+
+  const existingTab = duplicates[0];
+  dedupingTabIds.add(tab.id);
+  try {
+    if (tab.active) {
+      await chrome.tabs.update(existingTab.id, { active: true });
+      if (existingTab.windowId !== tab.windowId) {
+        await chrome.windows.update(existingTab.windowId, { focused: true });
+      }
+    }
+    await chrome.tabs.remove(tab.id);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    setTimeout(() => dedupingTabIds.delete(tab.id), 1000);
+  }
+}
+
+async function dedupeOpenTabs(targetWindowId = null) {
+  const { dedupeAllWindows, dedupeExcludeUrls } =
+    await chrome.storage.local.get(['dedupeAllWindows', 'dedupeExcludeUrls']);
+
+  let windowId = targetWindowId;
+  if (!dedupeAllWindows && windowId == null) {
+    const win = await chrome.windows.getLastFocused();
+    windowId = win?.id ?? null;
+  }
+
+  const queryOptions = dedupeAllWindows
+    ? {}
+    : windowId != null
+      ? { windowId }
+      : { currentWindow: true };
+  const tabs = await chrome.tabs.query(queryOptions);
+  const excludePatterns = getPatterns(dedupeExcludeUrls);
+
+  const seenByUrl = new Map();
+  const tabsToClose = [];
+
+  // ピン留め -> アクティブ -> ウィンドウ/インデックス順で残す優先度を決定
+  const prioritized = [...tabs].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    if (a.windowId !== b.windowId) return a.windowId - b.windowId;
+    return a.index - b.index;
+  });
+
+  for (const tab of prioritized) {
+    if (tab.id == null || !tab.url) continue;
+    if (isExcludedFromDedupe(tab.url, excludePatterns)) continue;
+
+    const normalized = normalizeUrlForDedupe(tab.url);
+    if (!normalized) continue;
+
+    if (seenByUrl.has(normalized)) {
+      if (!tab.pinned) {
+        tabsToClose.push(tab.id);
+      }
+    } else {
+      seenByUrl.set(normalized, tab);
+    }
+  }
+
+  if (tabsToClose.length > 0) {
+    tabsToClose.forEach((id) => dedupingTabIds.add(id));
+    try {
+      await chrome.tabs.remove(tabsToClose);
+    } finally {
+      setTimeout(() => {
+        tabsToClose.forEach((id) => dedupingTabIds.delete(id));
+      }, 1000);
+    }
+  }
+
+  return { success: true, closedCount: tabsToClose.length };
+}
+
+async function addTaxiRule(payload) {
+  const { type, pattern, tabId, windowId } = payload || {};
+  const trimmedPattern = String(pattern || '').trim();
+  if (!trimmedPattern) {
+    return { success: false, error: 'URLパターンを入力してください' };
+  }
+
+  const stored = await chrome.storage.local.get([
+    'tabRules',
+    'pinRules',
+    'blockRules',
+    'autoSort',
+  ]);
+
+  if (type === 'group') {
+    const tabRules = Array.isArray(stored.tabRules) ? [...stored.tabRules] : [];
+    const ruleIndex =
+      typeof payload.ruleIndex === 'number' ? payload.ruleIndex : -1;
+
+    let targetRule;
+    let message;
+    if (ruleIndex >= 0 && ruleIndex < tabRules.length) {
+      const current = tabRules[ruleIndex];
+      const { urls, added } = appendPatternToUrls(current.urls, trimmedPattern);
+      targetRule = { ...current, urls };
+      tabRules[ruleIndex] = targetRule;
+      message = added
+        ? `「${current.title || 'グループ'}」にルールを追加しました`
+        : `このパターンは既に「${current.title || 'グループ'}」に登録されています`;
+    } else {
+      const title = String(payload.title || '').trim() || '新規グループ';
+      const color = TAB_GROUP_COLORS.includes(payload.color)
+        ? payload.color
+        : 'blue';
+      targetRule = { title, color, urls: trimmedPattern };
+      tabRules.push(targetRule);
+      message = `新規グループ「${title}」を作成しました`;
+    }
+
+    await chrome.storage.local.set({ tabRules });
+
+    if (windowId != null) {
+      if (stored.autoSort) {
+        await sortAndGroupTabs(windowId);
+      } else if (tabId != null) {
+        try {
+          const tab = await chrome.tabs.get(tabId);
+          if (tab && !tab.pinned && matchPattern(tab.url, trimmedPattern)) {
+            const allGroups = await chrome.tabGroups.query({ windowId });
+            const existingGroup = findMatchingGroup(allGroups, targetRule);
+            if (existingGroup) {
+              if (tab.groupId !== existingGroup.id) {
+                await chrome.tabs.group({
+                  tabIds: tabId,
+                  groupId: existingGroup.id,
+                });
+              }
+            } else {
+              const newGroupId = await chrome.tabs.group({ tabIds: tabId });
+              await chrome.tabGroups.update(newGroupId, {
+                color: targetRule.color,
+                title: targetRule.title,
+              });
+            }
+          }
+        } catch {
+          // 既にタブが閉じられた等の場合は無視
+        }
+      }
+    }
+
+    return { success: true, message };
+  }
+
+  if (type === 'pin') {
+    const pinRules = Array.isArray(stored.pinRules) ? [...stored.pinRules] : [];
+    const ruleIndex =
+      typeof payload.ruleIndex === 'number' ? payload.ruleIndex : -1;
+
+    let message;
+    if (ruleIndex >= 0 && ruleIndex < pinRules.length) {
+      const current = pinRules[ruleIndex];
+      const { urls, added } = appendPatternToUrls(current.urls, trimmedPattern);
+      pinRules[ruleIndex] = { ...current, urls };
+      message = added
+        ? `Auto Pin「${current.memo || `ルール ${ruleIndex + 1}`}」に追加しました`
+        : 'このパターンは既に Auto Pin に登録されています';
+    } else {
+      const memo = String(payload.memo || '').trim();
+      pinRules.push({ memo, urls: trimmedPattern });
+      message = 'Auto Pin ルールを追加しました';
+    }
+
+    await chrome.storage.local.set({ pinRules });
+
+    if (tabId != null) {
+      try {
+        const tab = await chrome.tabs.get(tabId);
+        if (tab && !tab.pinned && matchPattern(tab.url, trimmedPattern)) {
+          await chrome.tabs.update(tabId, { pinned: true });
+        }
+      } catch {
+        // タブが存在しない場合は無視
+      }
+    }
+
+    return { success: true, message };
+  }
+
+  if (type === 'kill') {
+    const blockRules = Array.isArray(stored.blockRules)
+      ? [...stored.blockRules]
+      : [];
+    const openerUrl = String(payload.openerUrl || '').trim();
+    const alreadyExists = blockRules.some(
+      (rule) =>
+        (rule.openerUrl || '').trim() === openerUrl &&
+        (rule.targetUrl || '').trim() === trimmedPattern,
+    );
+
+    if (!alreadyExists) {
+      blockRules.push({ openerUrl, targetUrl: trimmedPattern });
+      await chrome.storage.local.set({ blockRules });
+    }
+
+    if (payload.closeNow && tabId != null) {
+      try {
+        await chrome.tabs.remove(tabId);
+      } catch {
+        // 既に閉じられている場合は無視
+      }
+    }
+
+    return {
+      success: true,
+      message: alreadyExists
+        ? 'この Tab Kill ルールは既に登録されています'
+        : 'Tab Kill ルールを追加しました',
+    };
+  }
+
+  return { success: false, error: '未対応のルール種別です' };
+}
+
+// タブの更新検知（クローズ・重複統合・ピン留め・ソート処理）
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (!changeInfo.url && !(changeInfo.status === 'complete' && tab.url)) {
     return;
@@ -80,11 +332,15 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     'blockRules',
     'pinRules',
     'autoSort',
+    'preventDuplicateTabs',
+    'dedupeAllWindows',
+    'dedupeExcludeUrls',
   ]);
   const tabRules = result.tabRules || [];
   const blockRules = result.blockRules || [];
   const pinRules = result.pinRules || [];
   const autoSort = result.autoSort || false;
+  const preventDuplicateTabs = result.preventDuplicateTabs || false;
 
   // 1. 自動クローズ処理
   for (const rule of blockRules) {
@@ -108,7 +364,16 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     }
   }
 
-  // 2. Auto Pin処理
+  // 2. 重複タブ自動統合
+  if (preventDuplicateTabs) {
+    const deduplicated = await tryDeduplicateTab(tab, {
+      dedupeAllWindows: Boolean(result.dedupeAllWindows),
+      dedupeExcludeUrls: result.dedupeExcludeUrls || '',
+    });
+    if (deduplicated) return;
+  }
+
+  // 3. Auto Pin処理
   let shouldPin = false;
   for (const rule of pinRules) {
     if (
@@ -127,7 +392,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     }
   }
 
-  // 3. 共通のルールマッチ判定（重複を排除）
+  // 4. 共通のルールマッチ判定（重複を排除）
   let matchedRule = null;
   for (const rule of tabRules) {
     if (
@@ -138,7 +403,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     }
   }
 
-  // 4. グループ化・ソート処理
+  // 5. グループ化・ソート処理
   const windowId = tab.windowId;
   if (autoSort) {
     if (sortingWindows.has(windowId)) {
@@ -199,10 +464,10 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   }
 });
 
-// 設定画面からのメッセージ受取
+// 設定画面・サイドパネルからのメッセージ受取
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'sortTabs') {
-    sortAndGroupTabs()
+    sortAndGroupTabs(request.windowId ?? null)
       .then(() => sendResponse({ success: true }))
       .catch((err) => {
         console.error('Sort Error:', err);
@@ -210,6 +475,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       });
     return true;
   }
+
+  if (request.action === 'dedupeTabs') {
+    dedupeOpenTabs(request.windowId ?? null)
+      .then((res) => sendResponse(res))
+      .catch((err) => {
+        console.error('Dedupe Error:', err);
+        sendResponse({ success: false, error: err.message });
+      });
+    return true;
+  }
+
+  if (request.action === 'addTaxiRule') {
+    addTaxiRule(request.payload)
+      .then((res) => sendResponse(res))
+      .catch((err) => {
+        console.error('Add Taxi Rule Error:', err);
+        sendResponse({ success: false, error: err.message });
+      });
+    return true;
+  }
+
   return false;
 });
 
@@ -422,6 +708,14 @@ chrome.runtime.onInstalled.addListener(() => {
     title: '🗃️ タブを整理・並び替え',
     contexts: ['action'],
   });
+  upsertContextMenu('dedupe-tabs', {
+    title: '🧹 重複タブを整理',
+    contexts: ['action'],
+  });
+  upsertContextMenu('add-taxi-rule', {
+    title: '➕ 現在のタブをルールに追加',
+    contexts: ['action'],
+  });
 });
 
 // クリック処理
@@ -431,6 +725,12 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
   if (info.menuItemId === 'sort-tabs') {
     sortAndGroupTabs(tab?.windowId ?? null);
+  }
+  if (info.menuItemId === 'dedupe-tabs') {
+    void dedupeOpenTabs(tab?.windowId ?? null);
+  }
+  if (info.menuItemId === 'add-taxi-rule' && tab?.windowId != null) {
+    openSidePanelTab(tab.windowId, 'pane-taxitabs');
   }
 });
 

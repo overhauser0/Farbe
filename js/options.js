@@ -18,6 +18,9 @@ const settingKeys = [
   'pinRules',
   'autoSort',
   'closeAllIncludePinned',
+  'preventDuplicateTabs',
+  'dedupeAllWindows',
+  'dedupeExcludeUrls',
   'makePieceEndpoint',
   'makePieceApiKey',
   'lineEnabled',
@@ -34,6 +37,9 @@ const defaultSettings = {
   pinRules: [],
   autoSort: false,
   closeAllIncludePinned: false,
+  preventDuplicateTabs: false,
+  dedupeAllWindows: false,
+  dedupeExcludeUrls: '',
   makePieceEndpoint: '',
   makePieceApiKey: '',
   lineEnabled: false,
@@ -67,6 +73,7 @@ function validateSettings(value) {
   const settings = { ...defaultSettings };
   let hasKnownSetting = false;
   const stringFields = [
+    'dedupeExcludeUrls',
     'makePieceEndpoint',
     'makePieceApiKey',
     'lineAccessToken',
@@ -74,7 +81,13 @@ function validateSettings(value) {
     'wsUrl',
     'wsDeviceName',
   ];
-  const booleanFields = ['autoSort', 'closeAllIncludePinned', 'lineEnabled'];
+  const booleanFields = [
+    'autoSort',
+    'closeAllIncludePinned',
+    'preventDuplicateTabs',
+    'dedupeAllWindows',
+    'lineEnabled',
+  ];
 
   if ('tabRules' in value) {
     hasKnownSetting = true;
@@ -364,6 +377,13 @@ document.getElementById('save-rules').onclick = () => {
   const closeAllIncludePinned = document.getElementById(
     'closeAllIncludePinned',
   ).checked;
+  const preventDuplicateTabs = document.getElementById(
+    'prevent-duplicate-tabs',
+  ).checked;
+  const dedupeAllWindows = document.getElementById('dedupe-all-windows').checked;
+  const dedupeExcludeUrls = document
+    .getElementById('dedupe-exclude-urls')
+    .value.trim();
 
   // Make Piece
   const makePieceEndpoint = document
@@ -389,6 +409,9 @@ document.getElementById('save-rules').onclick = () => {
       pinRules,
       autoSort,
       closeAllIncludePinned,
+      preventDuplicateTabs,
+      dedupeAllWindows,
+      dedupeExcludeUrls,
       makePieceEndpoint,
       makePieceApiKey,
       lineEnabled,
@@ -495,6 +518,20 @@ document.getElementById('btn-sort').onclick = () => {
   });
 };
 
+document.getElementById('btn-dedupe').addEventListener('click', () => {
+  chrome.runtime.sendMessage({ action: 'dedupeTabs' }, (response) => {
+    if (chrome.runtime.lastError || !response || !response.success) {
+      showMessage('重複タブの整理に失敗しました', true);
+    } else {
+      showMessage(
+        response.closedCount > 0
+          ? `${response.closedCount}件の重複タブを閉じました！`
+          : '重複タブはありませんでした',
+      );
+    }
+  });
+});
+
 // === 初期化 ===
 chrome.storage.local.get(
   [
@@ -503,6 +540,9 @@ chrome.storage.local.get(
     'pinRules',
     'autoSort',
     'closeAllIncludePinned',
+    'preventDuplicateTabs',
+    'dedupeAllWindows',
+    'dedupeExcludeUrls',
     'makePieceEndpoint',
     'makePieceApiKey',
     'lineEnabled',
@@ -521,6 +561,12 @@ chrome.storage.local.get(
 
     document.getElementById('closeAllIncludePinned').checked =
       result.closeAllIncludePinned ?? false;
+    document.getElementById('prevent-duplicate-tabs').checked =
+      result.preventDuplicateTabs ?? false;
+    document.getElementById('dedupe-all-windows').checked =
+      result.dedupeAllWindows ?? false;
+    document.getElementById('dedupe-exclude-urls').value =
+      result.dedupeExcludeUrls || '';
 
     // Make Piece
     if (result.makePieceEndpoint) {

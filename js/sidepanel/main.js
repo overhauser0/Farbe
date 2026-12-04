@@ -1,6 +1,7 @@
 // js/sidepanel/main.js
 import { initMakePiece } from './makepiece.js';
 import { initPageNote } from './pagenote.js';
+import { initTaxiTabs } from './taxitabs.js';
 import { initDiverseObserver } from './diverse.js';
 import { initQRCode } from './qrcode.js';
 
@@ -132,6 +133,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   initMakePiece();
   initPageNote(currentWindowId);
+  initTaxiTabs(currentWindowId);
   initDiverseObserver();
   initQRCode();
 });
