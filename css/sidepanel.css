@@ -80,12 +80,12 @@ body {
   transform: scale(1);
 }
 
-/* --- テーマ切り替え＆設定アイコン --- */
+/* --- 設定アイコン --- */
 .settings-link {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--text-subtle);
   cursor: pointer;
   transition: color 0.2s;
@@ -98,26 +98,6 @@ body {
 }
 .settings-link:hover {
   color: var(--primary);
-}
-.theme-toggle-btn .icon-sun {
-  display: none;
-}
-.theme-toggle-btn .icon-moon {
-  display: inline-flex;
-}
-:root[data-theme='dark'] .theme-toggle-btn .icon-sun {
-  display: inline-flex;
-}
-:root[data-theme='dark'] .theme-toggle-btn .icon-moon {
-  display: none;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .theme-toggle-btn .icon-sun {
-    display: inline-flex;
-  }
-  :root:not([data-theme='light']) .theme-toggle-btn .icon-moon {
-    display: none;
-  }
 }
 
 /* --- コンテンツエリア --- */
