@@ -60,6 +60,9 @@
           <a class="nav-link" data-app="diverse" data-target="diverse-line"
             >LINE</a
           >
+          <a class="nav-link" data-app="diverse" data-target="diverse-csv"
+            >CSV Export</a
+          >
         </nav>
       </div>
       <div class="nav-group">
@@ -343,6 +346,19 @@
               </ol>
             </div>
           </div>
+        </section>
+
+        <hr class="section-divider" />
+
+        <section id="diverse-csv" class="section">
+          <h2>CSV Export</h2>
+          <p class="desc">
+            学習達成度CSVを一括ダウンロードする対象の地区（organizationCode）を設定します。上から順にダウンロードを実行します。
+          </p>
+          <div id="diverse-csv-orgs-container"></div>
+          <button type="button" id="add-diverse-org" class="btn-add">
+            ＋ 地区を追加
+          </button>
         </section>
       </div>
       <div id="app-atlas" class="app-container">

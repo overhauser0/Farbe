@@ -118,6 +118,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   initMakePiece();
   initPageNote(currentWindowId);
   initTaxiTabs(currentWindowId);
-  initDiverseObserver();
+  initDiverseObserver(currentWindowId);
   initQRCode();
 });

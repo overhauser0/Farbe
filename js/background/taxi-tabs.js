@@ -10,6 +10,7 @@ import {
   normalizeUrlForDedupe,
 } from '../lib/taxitabs-utils.js';
 import { openSidePanelTab } from './sidepanel-bridge.js';
+import { isDiverseCsvManagedTab } from './diverse-observer.js';
 
 function upsertContextMenu(id, properties) {
   chrome.contextMenus.update(id, properties, () => {
@@ -66,7 +67,9 @@ function isExcludedFromDedupe(url, excludePatterns) {
 
 async function tryDeduplicateTab(tab, { dedupeAllWindows, dedupeExcludeUrls }) {
   if (!tab || tab.id == null || !tab.url) return false;
-  if (dedupingTabIds.has(tab.id)) return true;
+  if (dedupingTabIds.has(tab.id) || isDiverseCsvManagedTab(tab.id)) {
+    return true;
+  }
 
   const normalizedTarget = normalizeUrlForDedupe(tab.url);
   if (!normalizedTarget) return false;
@@ -79,7 +82,9 @@ async function tryDeduplicateTab(tab, { dedupeAllWindows, dedupeExcludeUrls }) {
 
   const duplicates = candidateTabs.filter((other) => {
     if (other.id === tab.id || other.id == null) return false;
-    if (dedupingTabIds.has(other.id)) return false;
+    if (dedupingTabIds.has(other.id) || isDiverseCsvManagedTab(other.id)) {
+      return false;
+    }
     // ピン留めされたタブを非ピン留めタブのために閉じない
     if (tab.pinned && !other.pinned) return false;
     if (!other.url || isExcludedFromDedupe(other.url, excludePatterns)) {
@@ -148,6 +153,7 @@ async function dedupeOpenTabs(targetWindowId = null) {
 
   for (const tab of prioritized) {
     if (tab.id == null || !tab.url) continue;
+    if (isDiverseCsvManagedTab(tab.id)) continue;
     if (isExcludedFromDedupe(tab.url, excludePatterns)) continue;
 
     const normalized = normalizeUrlForDedupe(tab.url);
@@ -322,6 +328,7 @@ async function addTaxiRule(payload) {
 
 // タブの更新検知（クローズ・重複統合・ピン留め・ソート処理）
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (isDiverseCsvManagedTab(tabId)) return;
   if (!changeInfo.url && !(changeInfo.status === 'complete' && tab.url)) {
     return;
   }

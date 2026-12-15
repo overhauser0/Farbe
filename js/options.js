@@ -12,6 +12,13 @@ const colors = [
 
 const validThemes = ['system', 'light', 'dark'];
 
+const DEFAULT_DIVERSE_CSV_ORGS = [
+  { name: '', code: 'A002007' },
+  { name: '', code: 'A002001' },
+  { name: '', code: 'A002011' },
+  { name: '', code: 'A002101' },
+];
+
 const settingKeys = [
   'tabRules',
   'blockRules',
@@ -26,6 +33,7 @@ const settingKeys = [
   'lineEnabled',
   'lineAccessToken',
   'lineUserId',
+  'diverseCsvOrgs',
   'wsUrl',
   'wsDeviceName',
   'theme',
@@ -45,6 +53,7 @@ const defaultSettings = {
   lineEnabled: false,
   lineAccessToken: '',
   lineUserId: '',
+  diverseCsvOrgs: DEFAULT_DIVERSE_CSV_ORGS.map((org) => ({ ...org })),
   wsUrl: '',
   wsDeviceName: '',
   theme: 'system',
@@ -147,6 +156,27 @@ function validateSettings(value) {
       memo: rule.memo || '',
       urls: rule.urls || '',
     }));
+  }
+
+  if ('diverseCsvOrgs' in value) {
+    hasKnownSetting = true;
+    if (
+      !Array.isArray(value.diverseCsvOrgs) ||
+      !value.diverseCsvOrgs.every(
+        (org) =>
+          isRecord(org) &&
+          (org.name === undefined || typeof org.name === 'string') &&
+          (org.code === undefined || typeof org.code === 'string'),
+      )
+    ) {
+      return null;
+    }
+    settings.diverseCsvOrgs = value.diverseCsvOrgs
+      .map((org) => ({
+        name: (org.name || '').trim(),
+        code: (org.code || '').trim(),
+      }))
+      .filter((org) => org.code !== '' || org.name !== '');
   }
 
   for (const key of booleanFields) {
@@ -288,6 +318,36 @@ function renderPinRules(rules) {
   });
 }
 
+function renderDiverseCsvOrgs(orgs) {
+  const container = document.getElementById('diverse-csv-orgs-container');
+  if (!container) return;
+  container.innerHTML = '';
+  orgs.forEach((org, index) => {
+    const div = document.createElement('div');
+    div.className = 'rule-card';
+    div.innerHTML = `
+      <div class="rule-header">
+        <div class="controls controls-right">
+          <button type="button" class="btn-up" data-type="diverse-org" data-index="${index}">↑</button>
+          <button type="button" class="btn-down" data-type="diverse-org" data-index="${index}">↓</button>
+          <button type="button" class="btn-delete" data-type="diverse-org" data-index="${index}">削除</button>
+        </div>
+      </div>
+      <div class="rule-row">
+        <div class="rule-column">
+          <label>地区名 (任意):</label>
+          <input type="text" class="diverse-org-name" value="${escapeHtml(org.name || '')}" placeholder="例: 〇〇地区">
+        </div>
+        <div class="rule-column">
+          <label>地区コード (organizationCode・必須):</label>
+          <input type="text" class="diverse-org-code" value="${escapeHtml(org.code || '')}" placeholder="例: A002007">
+        </div>
+      </div>
+    `;
+    container.appendChild(div);
+  });
+}
+
 // === データ取得処理 ===
 function getTabRules() {
   return Array.from(
@@ -317,6 +377,15 @@ function getPinRules() {
   }));
 }
 
+function getDiverseCsvOrgs() {
+  return Array.from(
+    document.querySelectorAll('#diverse-csv-orgs-container .rule-card'),
+  ).map((card) => ({
+    name: card.querySelector('.diverse-org-name').value.trim(),
+    code: card.querySelector('.diverse-org-code').value.trim(),
+  }));
+}
+
 // === イベント管理 (追加・削除・並び替え) ===
 document.addEventListener('click', (e) => {
   const btn = e.target;
@@ -335,6 +404,11 @@ document.addEventListener('click', (e) => {
   } else if (type === 'pin') {
     rules = getPinRules();
     render = renderPinRules;
+  } else if (type === 'diverse-org') {
+    rules = getDiverseCsvOrgs();
+    render = renderDiverseCsvOrgs;
+  } else {
+    return;
   }
 
   if (btn.classList.contains('btn-up') && index > 0) {
@@ -367,6 +441,12 @@ document.getElementById('add-pin-rule').onclick = () => {
   renderPinRules(rules);
 };
 
+document.getElementById('add-diverse-org').onclick = () => {
+  const orgs = getDiverseCsvOrgs();
+  orgs.push({ name: '', code: '' });
+  renderDiverseCsvOrgs(orgs);
+};
+
 // === 保存処理 ===
 document.getElementById('save-rules').onclick = () => {
   // Taxi Tabs
@@ -397,6 +477,10 @@ document.getElementById('save-rules').onclick = () => {
   const lineEnabled = document.getElementById('line-enabled').checked;
   const lineAccessToken = document.getElementById('line-token').value.trim();
   const lineUserId = document.getElementById('line-userid').value.trim();
+  const diverseCsvOrgs = getDiverseCsvOrgs().filter(
+    (org) => org.code !== '' || org.name !== '',
+  );
+  renderDiverseCsvOrgs(diverseCsvOrgs);
 
   // Atlas
   const wsUrl = document.getElementById('ws-url').value.trim();
@@ -417,6 +501,7 @@ document.getElementById('save-rules').onclick = () => {
       lineEnabled,
       lineAccessToken,
       lineUserId,
+      diverseCsvOrgs,
       wsUrl,
       wsDeviceName,
     },
@@ -548,6 +633,7 @@ chrome.storage.local.get(
     'lineEnabled',
     'lineAccessToken',
     'lineUserId',
+    'diverseCsvOrgs',
     'wsUrl',
     'wsDeviceName',
   ],
@@ -591,6 +677,11 @@ chrome.storage.local.get(
       if (e.target.checked) lineContainer.classList.remove('hidden');
       else lineContainer.classList.add('hidden');
     });
+
+    const diverseCsvOrgs = Array.isArray(result.diverseCsvOrgs)
+      ? result.diverseCsvOrgs
+      : DEFAULT_DIVERSE_CSV_ORGS.map((org) => ({ ...org }));
+    renderDiverseCsvOrgs(diverseCsvOrgs);
 
     // Atlas
     document.getElementById('ws-url').value = result.wsUrl || '';

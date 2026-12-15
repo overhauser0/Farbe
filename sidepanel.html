@@ -633,6 +633,29 @@
         </svg>
         LMSを開く
       </button>
+
+      <div class="diverse-csv-card">
+        <div class="diverse-csv-header">
+          <div class="diverse-csv-title">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            学習達成度 CSV 出力
+          </div>
+          <span id="csv-org-count" class="status-badge">0地区</span>
+        </div>
+        <div id="csv-org-list" class="diverse-csv-list"></div>
+        <button
+          type="button"
+          id="export-csv-btn"
+          class="btn-submit diverse-csv-btn"
+        >
+          CSVを一括ダウンロード
+        </button>
+        <div id="csv-export-status" class="diverse-csv-status"></div>
+      </div>
     </div>
 
     <!-- 4. QR Code ペイン -->

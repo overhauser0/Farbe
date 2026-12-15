@@ -513,3 +513,118 @@ select.input-field.input-field--compact {
   font-size: 0.82rem;
   gap: 6px;
 }
+
+/* --- Diverse Observer CSV 出力カード --- */
+.diverse-csv-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.diverse-csv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.diverse-csv-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.diverse-csv-title .icon {
+  color: var(--primary);
+}
+.diverse-csv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.diverse-csv-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 0.8rem;
+}
+.diverse-csv-item-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.diverse-csv-item-name {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diverse-csv-item-code {
+  font-family: monospace;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.diverse-csv-item-state {
+  font-size: 0.72rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.diverse-csv-item-state--running {
+  color: var(--badge-warn-text);
+}
+.diverse-csv-item-state--done {
+  color: var(--badge-success-text);
+}
+.diverse-csv-item-state--error {
+  color: var(--badge-error-text);
+}
+.diverse-csv-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+.diverse-csv-empty-btn {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 0.78rem;
+}
+.diverse-csv-btn {
+  margin-top: 2px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+}
+.diverse-csv-status {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  text-align: center;
+  min-height: 16px;
+  color: var(--text-muted);
+}
+.diverse-csv-status--success {
+  color: #10b981;
+}
+.diverse-csv-status--error {
+  color: var(--danger);
+}
+

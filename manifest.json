@@ -10,7 +10,9 @@
     "contextMenus",
     "notifications",
     "sidePanel",
-    "alarms"
+    "alarms",
+    "scripting",
+    "downloads"
   ],
   "host_permissions": ["https://*/*", "http://*/*"],
   "icons": {
